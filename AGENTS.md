@@ -917,7 +917,9 @@ type), the goal after `⊢`, and a toolbar.
   session, which a restart from the memory keeps too). The box keeps its
   draft and caret across repaints.
 - **Limits.** Each AI profile has its own (AI settings, *Agent limits*;
-  empty is the default, `AGENT_LIMITS` in `agent.js`): the project quoted
+  empty is the default, `AGENT_LIMITS` in `agent.js`): the steps before a
+  new session pauses (`steps`, 20; the session's form starts from it, a
+  number typed there wins for that session), the project quoted
   (`files`), one tool result (`result`), the memory's view (`memory`, bytes:
   48,000 with Claude, 96,000 with an API) and what a summary reads (`ctx`);
   with an API, one reply's `tokens`, and the summaries' model. They are read
@@ -1172,7 +1174,8 @@ type), the goal after `⊢`, and a toolbar.
   run, eval, lookup, guide, pause, stop, undo), `agent_apis` (simulated
   Anthropic and OpenAI servers), `agent_no_worker`, `agent_holes_export`
   (`list_holes`, exports, no key), `agent_tools` (`list_symbols`,
-  `signature`), `agent_delete` (`delete_file`, its refusals, the snapshot
+  `signature`; the steps' default from Agent limits, a typed one kept),
+  `agent_delete` (`delete_file`, its refusals, the snapshot
   kept before), `agent_trace` (the live conversation, tokens, past sessions
   across a reload), `agent_resume` (a session ended by an API error,
   continued with other settings and a note, then taken up again from the

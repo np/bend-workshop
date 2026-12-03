@@ -41,12 +41,13 @@
   // (past it, the view merges down to half); ctx: bytes of the messages a
   // compaction reads; with an API, tokens: one reply's length.
   const AGENT_LIMITS = {
-    claude: { files: 40000, result: 6000, memory: 48000, ctx: 8000 },
+    // steps: a new session's default for the steps before it pauses
+    claude: { files: 40000, result: 6000, memory: 48000, ctx: 8000, steps: 20 },
     // context: the turn's own exchange (the conversation with the API since
     // the brief), in bytes of JSON; past it, it is compacted
-    api: { files: 80000, result: 6000, memory: 96000, ctx: 16000, tokens: 4096, context: 400000 },
+    api: { files: 80000, result: 6000, memory: 96000, ctx: 16000, tokens: 4096, context: 400000, steps: 20 },
   };
-  const AGENT_LIMIT_MAX = { files: 200000, result: 50000, memory: 200000, ctx: 64000, tokens: 128000, context: 4000000 };
+  const AGENT_LIMIT_MAX = { files: 200000, result: 50000, memory: 200000, ctx: 64000, tokens: 128000, context: 4000000, steps: 500 };
   // A Claude call's prompt: what sample.limits() reports, less a margin for
   // the platform's own framing; 256 KiB when it reports nothing.
   function sample_bytes() {
@@ -1842,7 +1843,7 @@
     agent.task = task || (agent.mode === "holes" ? t("agent_task_holes", agent.holes.map((h) => "?" + h).join(", "))
       : t("agent_task_default"));
     agent_size();
-    Object.assign(agent, { done: false, steps: 0, log: [], last: "", notes: [], ended: "", note_draft: "", convo: null, inbox: [], told: [], tell_draft: "",
+    Object.assign(agent, { size_own: false, done: false, steps: 0, log: [], last: "", notes: [], ended: "", note_draft: "", convo: null, inbox: [], told: [], tell_draft: "",
       before: work_snapshot(), proj: state.id, trace: [], t0: performance.now(), wall: Date.now() });
     agent.mem = await mem_open(state.id);
     trace("session", Object.assign({ started: new Date(agent.wall).toISOString(), bend: Core.VERSION + " (" + Core.COMMIT + ")",
@@ -3355,8 +3356,18 @@
     prof.addEventListener("change", () => {
       state.ai.active = prof.value;
       store_main();
+      agent_paint();
     });
+    // a new session's steps: the profile's default (Agent limits), unless
+    // typed here; a session taken up again keeps its own
+    if (!resume && !agent.size_own) {
+      agent.size = agent_limits(ai_cfg()).steps;
+    }
     const budget = el("input", { id: "agent-budget", type: "number", min: "1", max: "500", value: String(agent.size) });
+    budget.addEventListener("input", () => {
+      agent.size_own = true;
+      agent.size = Math.max(1, Number(budget.value) || agent.size);
+    });
     const awake = el("input", { type: "checkbox", id: "agent-keep" });
     awake.checked = agent.keep;
     awake.addEventListener("change", () => { agent.keep = awake.checked; });
