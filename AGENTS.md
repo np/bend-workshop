@@ -69,6 +69,7 @@ core/         entry.ts, shim/        (the bundle around Bend)
               git/                  (the git bundle: isomorphic-git)
 src/          the page
 ex/           example programs written for the page
+static/       the app's icons (the site as a PWA)
 tests/node/   unit tests (npm test)
 tests/e2e/    Playwright scripts, run_all.py, serve.py, fixtures/
 gen/, dist/   what the build writes          (ignored by git)
@@ -82,7 +83,7 @@ tests/e2e/shots/, tests/e2e/fixtures/fakehub/  what the tests write (ignored)
 | `scripts/gen_assets.mjs` | Writes `gen/assets.ts` (`base.bend`, the effects' `.js`, the operator table read from `bend.ts`, version and commit) and `gen/c_effects.json` (the effects' `.c`/`.h`, for the C output only) |
 | `scripts/gen_examples.mjs` | Writes `gen/examples.json`: guide snippets, demos and `ex/` files, titles, notes and groups in every language |
 | `build.sh` | esbuild → `dist/bend-core.js` (IIFE global `BendCore`), and `dist/bend-git.js` (global `BendGit`: isomorphic-git, its web HTTP client, and the `buffer` package as the global `Buffer` it expects) |
-| `scripts/build_html.mjs` | Inlines the fonts (`third_party/fonts`, as data URLs, named *Workshop Mono* and *Workshop Serif*, being subsets), renders `GUIDE.md`, compresses `gen/c_effects.json` and `dist/bend-git.js` (deflate-raw, base64), splices `opcall.js`, `moves.js`, `memory.js`, `agent.js` and `git.js` into `app.js`, fills `src/index.template.html` → `dist/index.html` |
+| `scripts/build_html.mjs` | Inlines the fonts (`third_party/fonts`, as data URLs, named *Workshop Mono* and *Workshop Serif*, being subsets), renders `GUIDE.md`, compresses `gen/c_effects.json` and `dist/bend-git.js` (deflate-raw, base64), splices `opcall.js`, `moves.js`, `memory.js`, `agent.js` and `git.js` into `app.js`, fills `src/index.template.html` → `dist/index.html`; then the site as a PWA, `dist/site/` (the page with its manifest link and mark, `manifest.webmanifest`, `sw.js`, the icons) |
 | `src/app.js` | The whole interface, one IIFE, sectioned by `// Name` headers |
 | `src/opcall.js` | Operators ⇄ calls: the infix table's climbing, the namespace walk, printing with the fewest parentheses; spliced at `/*__OPCALL__*/` |
 | `src/moves.js` | Rename and move: the name scan, the plans (pure, tested in Node), the check before writing, their sheets; spliced at `/*__MOVES__*/` |
@@ -92,6 +93,8 @@ tests/e2e/shots/, tests/e2e/fixtures/fakehub/  what the tests write (ignored)
 | `src/i18n.js` | `window.BEND_LANGS = { en, fr, pt }`; values are strings or functions |
 | `src/index.template.html` | The page's markup, with one About per language (`about-en`, `about-fr`, `about-pt`) |
 | `src/style.css` | Tokens for light and dark, mobile layout first, `min-width: 900px` for two columns |
+| `src/sw.js` | The site's service worker: the page, manifest and icons cached under the page's hash, everything else to the network; a new version waits for the page's word |
+| `static/` | The app's icons (SVG, PNG 192/512, maskable 512, Apple 180) |
 | `src/runner-prelude.js` | The host a compiled program expects (process, `require("fs")`, `BEND_SYS`), plus the Window display loop |
 | `src/runner-tail.js` | Appended after a compiled program that opens a Window: replaces `io_exit` and the `Window.*` effects |
 | `ex/` | Programs written for the page: FizzBuzz, a JS foreign effect, the bounty |
@@ -132,8 +135,30 @@ GitHub icon at 360 px, hence the card.
 - **GitHub Pages.** `.github/workflows/pages.yml` runs on every push to `main`
   (and by hand): it checks out the workshop in `workshop/` and Bend, at the
   commit in `BEND_COMMIT`, in `bend/` beside it, then `npm ci`, `npm run build`
-  and `npm test`. It uploads `dist/index.html` alone as the site and deploys
-  it. Pull requests are built and tested, not published. Run by hand, it
+  and `npm test`. It uploads `dist/site/` as the site and deploys it.
+- **The site is a PWA** (`dist/site/`, written by `build_html.mjs` beside
+  `dist/index.html`): the same page with a manifest link, theme colours,
+  icons and a `bend-pwa` mark naming its cache (a hash of the page), then
+  `manifest.webmanifest`, `sw.js` (`src/sw.js`) and the icons (`static/`:
+  the header's logo in white on cobalt, SVG and PNG at 192, 512, maskable
+  512, and 180 for iOS, rendered once and kept in the repository). The page
+  registers the worker only with the mark, over HTTPS or on localhost, in
+  a top-level window (`pwa_init`): the standalone file, `file://`, the
+  viewer, a frame and a copy downloaded from the site register nothing and
+  ask for nothing, as ground rule 8 wants. The worker keeps the page, the
+  manifest and the icons in its cache and serves them from there (offline,
+  the page opens, checks and runs); every other request, the AI providers,
+  the hub, git remotes, a proxy, goes to the network untouched. A new page
+  installs beside the old and waits: a message ("A new version…",
+  *Reload*; also in About) lets the user's tap make it take over, never
+  while the agent works; the old cache goes. Installed (standalone), the
+  page asks for persistent storage (`navigator.storage.persist`): Safari
+  clears a site's storage after about a week without a visit, never an
+  installed app's. About says whether offline is ready, whether the
+  storage is kept, and how to install (*Install as an app* where the
+  browser offers it, Share → Add to Home Screen on iOS). Never tried on a
+  real phone: downloads from an installed app on iOS (the exports) may
+  open a preview rather than save. Pull requests are built and tested, not published. Run by hand, it
   takes a `bend_ref` (a commit, tag or branch) to try a newer Bend without
   pinning it. Pages must be set once to the source "GitHub Actions" in the
   repository's settings. Dependabot keeps the actions and esbuild current.
@@ -1079,6 +1104,9 @@ type), the goal after `⊢`, and a toolbar.
   `iframe_sandbox`, `no_storage`, `settings_files_base`,
   `typing_guide_effect_hub`, `projects_zip`, `export_viewer`, `network_audit`,
   `fonts_off` (no request, the fonts inline; off; a CSP refusing them),
+  `pwa` (the site's worker installed, Chrome finding it installable, the
+  manifest and icons, offline reload, check and run, a new version waiting
+  for Reload, the old cache gone; the standalone file asking for nothing),
   `languages`, `portuguese`. Windows: `window_demos`,
   `window_mobile`, `window_iframe_csp`, `window_no_worker`,
   `window_page_mode_mobile`, `timers_busy` (Bend's `within_busy` through both

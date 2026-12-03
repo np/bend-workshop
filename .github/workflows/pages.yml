@@ -1,6 +1,7 @@
 # Builds the workshop against the Bend commit pinned in BEND_COMMIT, runs the
-# Node tests, and publishes dist/index.html to GitHub Pages. Pull requests
-# are built and tested, not published.
+# Node tests, and publishes dist/site (the page as a PWA: its manifest,
+# icons and service worker) to GitHub Pages. Pull requests are built and
+# tested, not published.
 name: Pages
 
 on:
@@ -71,11 +72,12 @@ jobs:
         working-directory: workshop
         run: npm test
 
-      # Only the page: everything it needs is inlined in it.
+      # The page (everything it needs is inlined in it), and what makes it a
+      # PWA: the manifest, the icons, the service worker.
       - name: Assemble the site
         run: |
           mkdir -p site
-          cp workshop/dist/index.html site/index.html
+          cp -r workshop/dist/site/. site/
           ls -la site
 
       - name: Upload the site

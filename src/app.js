@@ -7506,11 +7506,138 @@ def trace_at(a, -A: Kind(a), msg: String, x: A) -> A:
         el("span", {}, WORKSHOP.date ? WORKSHOP.date + " · " : "", ws)),
       el("div", { class: "ver-row" }, el("span", { class: "ver-k", text: "Bend" }),
         el("span", {}, Core.VERSION, bend ? " · " : "", bend)),
+      ...pwa_rows(),
       el("div", { class: "row ver-links" },
         el("a", { class: "btn", href: WORKSHOP.repo, target: "_blank", rel: "noopener", html: GITHUB_ICON + " " + esc(t("ver_source")) }),
         el("a", { class: "btn", href: issue, target: "_blank", rel: "noopener", text: t("ver_issue") }),
         el("button", { class: "btn", type: "button", text: t("ver_copy"), onclick: () => copy_text(versions_text()) }),
         el("button", { class: "btn", type: "button", text: t("page_download"), onclick: page_download })));
+  }
+
+  // PWA
+  // ===
+  // On the site (GitHub Pages), whose page carries the bend-pwa mark, the
+  // page registers its service worker (sw.js): it opens and works offline,
+  // installs as an app, and an installed app asks for its storage to be
+  // kept (Safari clears a site's storage after days without a visit; an
+  // installed app's, never). A new version installs beside the old and
+  // waits: a message says so, and Reload makes it take over. The
+  // standalone file, file://, the viewer and a frame do none of this.
+  const pwa = { id: (document.querySelector('meta[name="bend-pwa"]') || { content: "" }).content, reg: null, waiting: null,
+    taking: false, persisted: null, prompt: null, offline: false };
+
+  function pwa_ok() {
+    return pwa.id !== "" && "serviceWorker" in navigator && window.top === window
+      && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+  }
+
+  function pwa_installed() {
+    return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  }
+
+  async function pwa_init() {
+    if (!pwa_ok()) {
+      return;
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      pwa.prompt = e;
+    });
+    try {
+      const reg = await navigator.serviceWorker.register("sw.js");
+      pwa.reg = reg;
+      const watch = (w) => {
+        if (w) {
+          w.addEventListener("statechange", () => {
+            if (w.state === "installed" && navigator.serviceWorker.controller) {
+              pwa_ready(w);
+            }
+            if (w.state === "activated") {
+              pwa.offline = true;
+            }
+          });
+        }
+      };
+      pwa.offline = !!reg.active;
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        pwa_ready(reg.waiting);
+      }
+      watch(reg.installing);
+      reg.addEventListener("updatefound", () => watch(reg.installing));
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (pwa.taking) {
+          pwa.taking = false;
+          location.reload();
+        }
+      });
+      // an app may stay open for days: a look for a new page every hour
+      setInterval(() => reg.update().catch(() => {}), 3600000);
+    } catch (e) {
+      return;
+    }
+    if (navigator.storage && navigator.storage.persisted) {
+      try {
+        pwa.persisted = await navigator.storage.persisted();
+        // asked only of an installed app, where browsers grant it quietly
+        if (!pwa.persisted && pwa_installed() && navigator.storage.persist) {
+          pwa.persisted = await navigator.storage.persist();
+        }
+      } catch (e) {
+        pwa.persisted = null;
+      }
+    }
+  }
+
+  function pwa_ready(w) {
+    pwa.waiting = w;
+    toast(t("pwa_update"), t("pwa_reload"), pwa_take);
+  }
+
+  function pwa_take() {
+    if (agent.running) {
+      toast(t("pwa_agent_busy"));
+      return;
+    }
+    if (pwa.waiting === null) {
+      location.reload();
+      return;
+    }
+    store_save();
+    pwa.taking = true;
+    pwa.waiting.postMessage("take-over");
+  }
+
+  async function pwa_install() {
+    if (pwa.prompt === null) {
+      return;
+    }
+    const p = pwa.prompt;
+    pwa.prompt = null;
+    try {
+      await p.prompt();
+    } catch (e) {}
+  }
+
+  // The About card's rows: offline, the storage, an update, how to install.
+  function pwa_rows() {
+    if (!pwa_ok()) {
+      return [];
+    }
+    const row = (k, v) => el("div", { class: "ver-row" }, el("span", { class: "ver-k", text: k }), v);
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const out = [row(t("pwa_offline"), el("span", { text: pwa.offline ? t("pwa_offline_yes") : t("pwa_offline_no") })),
+      row(t("pwa_storage"), el("span", { text: pwa.persisted === true ? t("pwa_kept") : pwa_installed() ? t("pwa_kept_not") : t("pwa_may_clear") }))];
+    if (pwa.waiting !== null) {
+      out.push(el("div", { class: "row" }, el("button", { class: "btn primary", type: "button", text: t("pwa_update_btn"), onclick: pwa_take })));
+    }
+    if (!pwa_installed()) {
+      if (pwa.prompt !== null) {
+        out.push(el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: t("pwa_install"), onclick: pwa_install })));
+      } else {
+        out.push(el("small", { class: "dim", text: ios ? t("pwa_install_ios") : t("pwa_install_menu") }));
+      }
+    }
+    return out;
   }
 
   // This page as one file, to keep or hand out: on a web host, the file as
@@ -7634,6 +7761,7 @@ def trace_at(a, -A: Kind(a), msg: String, x: A) -> A:
   sig_init();
   screen_init();
   ai_init();
+  pwa_init();
   panel_init();
   js_init();
   viewport_init();

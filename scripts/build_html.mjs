@@ -1,6 +1,7 @@
 // Assembles the single-file page: styles, the guide (rendered from GUIDE.md),
 // the examples, the runner prelude, the compiler bundle and the app script.
 import fs from "node:fs";
+import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 
@@ -130,3 +131,48 @@ html = html.replace(/__VERSION__/g, version).replace(/__COMMIT__/g, commit)
 const out = process.argv[2] ?? "dist/index.html";
 fs.writeFileSync(out, html);
 console.log(out, (html.length / 1024).toFixed(0) + " KB");
+
+// The site (GitHub Pages) as a PWA: dist/site/ holds the page with its
+// manifest, icons and the mark that lets it register its service worker,
+// then the manifest, the worker and the icons. dist/index.html, the
+// standalone file, stays as it is: it asks for nothing.
+if (out === "dist/index.html") {
+  const site = "dist/site/";
+  fs.rmSync(site, { recursive: true, force: true });
+  fs.mkdirSync(site, { recursive: true });
+  // the cache is named after the page itself: a new page, a new cache
+  const id = crypto.createHash("sha256").update(html).digest("hex").slice(0, 12);
+  const head = [
+    '<link rel="manifest" href="manifest.webmanifest">',
+    '<meta name="theme-color" content="#2447D8" media="(prefers-color-scheme: light)">',
+    '<meta name="theme-color" content="#131929" media="(prefers-color-scheme: dark)">',
+    '<link rel="icon" href="icon.svg" type="image/svg+xml">',
+    '<link rel="apple-touch-icon" href="apple-touch-icon.png">',
+    '<meta name="mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-title" content="Bend">',
+    '<meta name="bend-pwa" content="' + id + '">',
+  ].join("\n");
+  const page = html.replace(/(<meta name="description"[^>]*>)/, (m) => m + "\n" + head);
+  if (page === html) {
+    throw new Error("build_html: no description meta to put the PWA head after");
+  }
+  fs.writeFileSync(site + "index.html", page);
+  fs.writeFileSync(site + "manifest.webmanifest", JSON.stringify({
+    id: "./", name: "Bend 2 pocket workshop", short_name: "Bend",
+    description: "Write, check, prove and run Bend 2 in the browser, offline too.",
+    start_url: "./", scope: "./", display: "standalone", orientation: "any",
+    background_color: "#EEF0F4", theme_color: "#2447D8",
+    icons: [
+      { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    ],
+  }, null, 1) + "\n");
+  for (const f of ["icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"]) {
+    fs.copyFileSync("static/" + f, site + f);
+  }
+  fs.writeFileSync(site + "sw.js", read("src/sw.js").replace("__CACHE_ID__", id));
+  console.log(site, "PWA, cache " + id);
+}
