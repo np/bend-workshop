@@ -110,6 +110,28 @@ const ask = async (system, user) => {
   delete m3.nodes["2,9"];
   const r3 = await M.mem_rewrite(m3, async () => "a real summary of both", 1000);
   expect("rewritten through the compactor", r3.done === 1 && M.mem_text(m3, 1, 0) === "a real summary of both" && !m3.cut["1,0"] && M.mem_suspects(m3).length === 0, JSON.stringify(r3));
+  // many cuts on two levels: parallel within a level, the lower level first
+  {
+    const m6 = M.mem_new();
+    for (let i = 0; i < 16; i++) M.mem_push(m6, "tool", "message " + i + " " + "z".repeat(600));
+    await M.mem_shrink(m6, 10, async () => { throw { code: "http" }; }, 4, 1000);
+    const cuts = M.mem_suspects(m6);
+    const levels = [...new Set(cuts.map(([l]) => l))];
+    let live = 0, most = 0;
+    const order = [];
+    const r6 = await M.mem_rewrite(m6, async (sys, user) => {
+      live++; most = Math.max(most, live);
+      const k = /Merge lines (\d+\+\d+) and/.exec(user)[1];
+      order.push(k);
+      await new Promise((r) => setTimeout(r, 5));
+      live--;
+      // a parent reads its halves rewritten, never a cut
+      return "summary over " + k + (user.split("<input>")[1].includes(" … ") ? " (read a cut)" : "");
+    }, 1000, null, 4);
+    expect("rewrite: all of them, two levels or more", r6.done === cuts.length && levels.length >= 2 && M.mem_suspects(m6).length === 0, JSON.stringify(r6) + " " + levels);
+    expect("rewrite: in parallel, at most jobs at once", most > 1 && most <= 4, "at most " + most);
+    expect("rewrite: a line reads its halves rewritten", Object.values(m6.nodes).every((x) => !x.includes("(read a cut)")));
+  }
   const m5 = M.mem_new();
   for (let i = 0; i < 2; i++) M.mem_push(m5, "tool", "v".repeat(600));
   await M.mem_shrink(m5, 10, async () => { throw { code: "http" }; }, 1, 1000);

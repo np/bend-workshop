@@ -823,9 +823,11 @@ type), the goal after `⊢`, and a toolbar.
   (`m.cut`), not counted a summary. The Memory view finds the cut lines
   (`mem_suspects`: marked, or, from before the mark, a head and a tail
   around " … " filling the line to the byte), says the messages under them
-  are whole, and *Rewrite n lines* asks the compactor for each, lowest
-  first (`mem_rewrite`; stopped, keeping the cut, at the first without an
-  answer). The
+  are whole, and *Rewrite n lines* asks the compactor for each
+  (`mem_rewrite`), level by level from the lowest (a line reads its halves
+  too, so they are rewritten first), each level in parallel batches as
+  the merges are (3 with Claude in the viewer, 6 with an API); a line with
+  no answer keeps its cut, and the rewrite stops after its batch. The
   compactor is Claude's quick tier in the viewer; with an API, the
   profile's *model for the memory's summaries* (Haiku for Anthropic, else
   the chat's model; picked from the server's list of models, or typed).

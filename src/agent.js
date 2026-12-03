@@ -2721,7 +2721,7 @@
         try {
           const r = await mem_rewrite(m, mem_asker(cfg), agent_limits(cfg).ctx, (k, n) => {
             said.textContent = t("mem_rewriting", k, n);
-          });
+          }, cfg.provider === "claude" ? 3 : 6);
           mem_save(pid);
           toast(r.done === r.of ? t("mem_rewritten", r.done) : t("mem_rewrite_stopped", r.done, r.of));
         } catch (e) {

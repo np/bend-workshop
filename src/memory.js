@@ -225,31 +225,44 @@ Name a minor item in a word or two rather than drop it. Copy names, numbers, pat
     }).map((k) => k.split(",").map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   }
 
-  // Rewrites the cut lines through the compactor, lowest first (a line
-  // reads the messages it covers, not the lines under it). Stops at the
-  // first that gets no answer, which keeps its cut. Answers how many.
-  async function mem_rewrite(m, ask, ctx, step) {
+  // Rewrites the cut lines through the compactor, level by level, lowest
+  // first (a line reads its two halves as well as its messages, so these
+  // are rewritten before it), each level jobs at a time in parallel, as the
+  // merges are. A line that gets no answer keeps its cut, and the rewrite
+  // stops after the batch it was in. Answers how many.
+  async function mem_rewrite(m, ask, ctx, step, jobs = 6) {
     const todo = mem_suspects(m);
     let done = 0;
-    for (const [l, i] of todo) {
-      const k = l + "," + i;
-      const old = m.nodes[k];
-      delete m.nodes[k];
-      try {
-        await mem_build(m, l, i, ask, ctx, false);
-      } catch (e) {
-        m.nodes[k] = old;
-        if (e && e.code === "cancelled") {
-          throw e;
+    const levels = [...new Set(todo.map(([l]) => l))].sort((a, b) => a - b);
+    for (const level of levels) {
+      const here = todo.filter(([l]) => l === level);
+      for (let at = 0; at < here.length; at += Math.max(1, jobs)) {
+        const batch = here.slice(at, at + Math.max(1, jobs));
+        const got = await Promise.all(batch.map(async ([l, i]) => {
+          const k = l + "," + i;
+          const old = m.nodes[k];
+          delete m.nodes[k];
+          try {
+            await mem_build(m, l, i, ask, ctx, false);
+          } catch (e) {
+            m.nodes[k] = old;
+            return e && e.code === "cancelled" ? "cancelled" : "silent";
+          }
+          if (m.cut) {
+            delete m.cut[k];
+          }
+          done += 1;
+          if (step) {
+            step(done, todo.length);
+          }
+          return "ok";
+        }));
+        if (got.includes("cancelled")) {
+          throw { code: "cancelled", message: "" };
         }
-        break;
-      }
-      if (m.cut) {
-        delete m.cut[k];
-      }
-      done += 1;
-      if (step) {
-        step(done, todo.length);
+        if (got.includes("silent")) {
+          return { done, of: todo.length };
+        }
       }
     }
     return { done, of: todo.length };
