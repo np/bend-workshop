@@ -1,5 +1,6 @@
 # Git: the changes that go in a commit (one unticked stays changed, out of
-# the commit; Untick all disables Commit), a message over several lines
+# the commit; None disables Commit; All, Tracked only (not the new files),
+# Review selected), a message over several lines
 # (its first line in the history, the rest folded; real git reads it whole),
 # Ctrl+Enter commits; a phone's width.
 import time, os, tempfile, zipfile, subprocess
@@ -41,9 +42,9 @@ with sync_playwright() as p:
     check("two changes, each with a box, ticked", rows.count() == 2 and all(rows.nth(i).locator("input").is_checked() for i in range(2)), page.inner_text(".git-changes"))
     page.locator(".git-change", has_text="lib.bend").locator("input").uncheck(); time.sleep(0.2)
     check("count says what goes in", "1 of 2" in page.inner_text(".git"), page.inner_text(".git")[:200])
-    page.locator(".git .chip", has_text="Untick all").click(); time.sleep(0.2)
+    page.locator(".git .chip", has_text="None").click(); time.sleep(0.2)
     check("nothing ticked: Commit off", page.locator(".git .btn", has_text="Commit").is_disabled())
-    page.locator(".git .chip", has_text="Tick all").click(); time.sleep(0.2)
+    page.locator(".git .chip", has_text="All").first.click(); time.sleep(0.2)
     page.locator(".git-change", has_text="lib.bend").locator("input").uncheck(); time.sleep(0.2)
     wide = page.evaluate("document.documentElement.scrollWidth")
     check("fits the phone", wide <= 360, wide)
@@ -71,5 +72,22 @@ with sync_playwright() as p:
     check("real git: only main.bend in it", names == ["main.bend"], names)
     lib = subprocess.run(["git", "show", "HEAD:lib.bend"], cwd=top, capture_output=True, text=True).stdout
     check("lib.bend as the first commit has it", "2n" in lib and "22n" not in lib, lib)
+    # a new file beside a tracked one: All, Tracked only, Review selected, None
+    page.click(".file-add"); time.sleep(0.3)
+    page.fill(".form input[type=text]", "extra.bend"); page.click("text=Create the file"); time.sleep(0.6)
+    git_sheet(page)
+    box = lambda n: page.locator(".git-change", has_text=n).locator("input")
+    page.locator(".git .chip", has_text="All").first.click(); time.sleep(0.2)
+    check("All: both ticked", box("lib.bend").is_checked() and box("extra.bend").is_checked())
+    page.locator(".git .chip", has_text="Tracked only").click(); time.sleep(0.2)
+    check("Tracked only: lib.bend, not the new extra.bend", box("lib.bend").is_checked() and not box("extra.bend").is_checked())
+    page.locator(".git .chip", has_text="Review selected").click(); time.sleep(0.8)
+    title = page.locator(".sheet h2").last.inner_text()
+    diff = page.locator(".sheet").last.inner_text()
+    check("Review selected: the ticked change alone", "ticked change" in title and "lib.bend" in diff and "extra.bend" not in diff, title)
+    page.locator(".sheet-head button").last.click(); time.sleep(0.3)
+    page.locator(".git .chip", has_text="None").click(); time.sleep(0.2)
+    check("None: nothing ticked, Commit off", not box("lib.bend").is_checked() and not box("extra.bend").is_checked()
+          and page.locator(".git .btn", has_text="Commit").is_disabled())
     for e in errs: print("!!", e[:300])
     b.close()

@@ -33,11 +33,13 @@
           i++;
         }
       } else if (c === "\"") {
-        i++;
-        while (i < n && text[i] !== "\"" && text[i] !== "\n") {
-          i += text[i] === "\\" ? 2 : 1;
+        // to its closing quote, over lines (Bend's strings may span them);
+        // left open, to the end of its line
+        let j = i + 1;
+        while (j < n && text[j] !== "\"") {
+          j += text[j] === "\\" ? 2 : 1;
         }
-        i++;
+        i = j < n ? j + 1 : (text.indexOf("\n", i) < 0 ? n : text.indexOf("\n", i));
       } else if (c === "'" && /^'(\\u\{[0-9a-fA-F]+\}|\\.|[^'\\\n])'/.test(text.slice(i, i + 12))) {
         i += /^'(\\u\{[0-9a-fA-F]+\}|\\.|[^'\\\n])'/.exec(text.slice(i, i + 12))[0].length;
       } else if (/[0-9]/.test(c)) {

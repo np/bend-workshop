@@ -794,10 +794,12 @@
       }
       const picked = () => st.changed.filter((c) => !skip.has(c.file)).length;
       // each change opens its diff against the last commit, before committing
+      // only: one file's name, a list of them (the ticked ones), or null
       const review = async (only) => {
         const head = st.head ? await git_files_at(pid, st.head) : [];
-        const want = (n) => st.changed.some((c) => c.file === n) && (!only || n === only);
-        diff_sheet(only ? t("git_diff_file", only) : t("git_diff_all"), head.filter(([n]) => want(n)),
+        const list = Array.isArray(only) ? only : null;
+        const want = (n) => st.changed.some((c) => c.file === n) && (!only || (list ? list.includes(n) : n === only));
+        diff_sheet(list ? t("git_diff_picked", list.length) : only ? t("git_diff_file", only) : t("git_diff_all"), head.filter(([n]) => want(n)),
           state.files.filter((f) => want(f.name)).map((f) => [f.name, f.text]));
       };
       const count = el("span", {});
@@ -848,29 +850,41 @@
           type: "button", title: t("git_diff_file", c.file), text: (c.kind === "new" ? "+ " : c.kind === "gone" ? "− " : "~ ") + c.file,
           onclick: () => review(c.file) }));
       });
-      const all = st.changed.length > 1 && !st.merging ? el("button", { class: "chip", type: "button", text: t("git_pick_all"), onclick: () => {
-        const none = picked() > 0;
+      // the ticks at once: all, none, or the files the last commit has
+      // (not the new ones)
+      const set_ticks = (keep) => {
         for (const c of st.changed) {
-          if (none) {
-            skip.add(c.file);
-          } else {
+          if (keep(c)) {
             skip.delete(c.file);
+          } else {
+            skip.add(c.file);
           }
         }
-        rows.forEach((r) => {
-          r.firstChild.checked = !none;
+        rows.forEach((r, i) => {
+          r.firstChild.checked = !skip.has(st.changed[i].file);
         });
-        all.textContent = none ? t("git_pick_all") : t("git_pick_none");
         sync();
-      } }) : null;
-      if (all) {
-        all.textContent = picked() > 0 ? t("git_pick_none") : t("git_pick_all");
-      }
+      };
+      const chip = (text, title, onclick) => el("button", { class: "chip", type: "button", text, title, onclick });
+      const picks = st.changed.length > 1 && !st.merging ? [
+        chip(t("git_pick_all"), t("git_pick_all_hint"), () => set_ticks(() => true)),
+        chip(t("git_pick_none"), t("git_pick_none_hint"), () => set_ticks(() => false)),
+        st.changed.some((c) => c.kind === "new") && st.changed.some((c) => c.kind !== "new")
+          ? chip(t("git_pick_tracked"), t("git_pick_tracked_hint"), () => set_ticks((c) => c.kind !== "new")) : null,
+      ] : [];
+      const reviews = st.changed.length > 1 ? [
+        chip(t("git_review_picked"), t("git_review_picked_hint"), () => {
+          const list = st.changed.filter((c) => !skip.has(c.file)).map((c) => c.file);
+          if (list.length) {
+            review(list);
+          }
+        }),
+        chip(t("git_review"), "", () => review(null)),
+      ] : [];
       sync();
       body.append(el("div", { class: "field" }, count,
         st.changed.length ? el("div", { class: "git-changes" }, ...rows,
-          el("div", { class: "row" }, all, st.changed.length > 1 ? el("button", { class: "chip", type: "button", text: t("git_review"),
-            onclick: () => review(null) }) : null)) : null,
+          el("div", { class: "row git-picks" }, ...picks), el("div", { class: "row git-picks" }, ...reviews)) : null,
         msg, el("small", { class: "dim", text: t("git_msg_hint") }),
         el("div", { class: "row" }, commit)));
       // branches

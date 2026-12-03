@@ -533,7 +533,9 @@
 
   const TOK = new RegExp([
     "(#[^\\n]*)",                                                  // 1 comment
-    "(\"(?:[^\"\\\\\\n]|\\\\.)*\"?)",                              // 2 string
+    // a string runs to its closing quote over lines, as Bend reads it; one
+    // left open stops at the end of its line (typing a " colours nothing more)
+    "(\"(?:[^\"\\\\]|\\\\.)*\"|\"(?:[^\"\\\\\\n]|\\\\.)*)",          // 2 string
     "('(?:\\\\u\\{[0-9a-fA-F]+\\}|\\\\.|[^'\\\\\\n])')",           // 3 char
     "(\\{==\\})",                                                  // 4 refl
     "(\\?[A-Za-z_][\\w.]*)",                                       // 5 hole
@@ -820,10 +822,14 @@
         const nl = v.indexOf("\n", i);
         i = nl < 0 || nl >= pos ? pos : nl;
       } else if (c === "\"") {
-        for (i++; i < pos && v[i] !== "\"" && v[i] !== "\n"; i++) {
-          if (v[i] === "\\") {
-            i++;
-          }
+        // to its closing quote, over lines; left open, to the line's end
+        let j = i + 1;
+        while (j < v.length && v[j] !== "\"") {
+          j += v[j] === "\\" ? 2 : 1;
+        }
+        i = j < v.length ? j : (v.indexOf("\n", i) < 0 ? v.length : v.indexOf("\n", i));
+        if (i >= pos) {
+          i = pos;
         }
       } else if ("([{".includes(c)) {
         stack.push(i);

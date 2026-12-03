@@ -348,6 +348,11 @@ targets, all pure TypeScript, so all within the page's reach:
 
 ## Editor
 
+- **Strings over lines.** Bend reads a string to its closing quote,
+  newlines included: so do the highlighter (`TOK`), Enter's bracket scan
+  (`open_brackets`) and the rename and move scan (`mv_tokens`); a quote
+  left open stops at the end of its line, so typing one colours nothing
+  past it.
 - **Layers.** A transparent `<textarea>` sits over a highlighted `<pre>` and a
   marks layer that underlines the exact error span. Line height is an integer
   in pixels, so the layers never drift. iOS gets a 3 px padding correction.
@@ -643,7 +648,9 @@ type), the goal after `⊢`, and a toolbar.
   commit, *Review all* every one, before committing), each with a box: an
   unticked one stays out of the commit (its index entry reset to the last
   commit's) and changed in the project, and stays unticked until ticked
-  again (*Tick all* / *Untick all*; a merge commits everything); *Commit*
+  again (*All*, *None*, *Tracked only*: the files the last commit has, not
+  the new ones; *Review selected* shows the ticked ones' diffs, *Review
+  all* every one; a merge commits everything); *Commit*
   with a message over as many lines as it takes (a summary line, then the
   details; Ctrl+Enter commits; the draft kept while the sheet repaints),
   the history showing its first line and the rest folded (the author
@@ -1129,7 +1136,9 @@ type), the goal after `⊢`, and a toolbar.
   parameters' order), `find_comment`, `find_browser` (the editor stays where a find took it
   when its bar closes), `sig_types` (type parameters marked, kinds with
   `<&>`, a type's sheet), `autoindent` (Enter after brackets, desktop and
-  touch), `format` (the sheet's button and the shortcut, comments kept, one
+  touch), `strings_multiline` (a string over lines: one span, nothing in it a
+  keyword or a comment, an open quote its line only, rename and Enter
+  ignoring it), `format` (the sheet's button and the shortcut, comments kept, one
   Undo), `debug_trace` (debug.bend added with its import, the traces in
   order, the debugger statement in the run's source, worker and page),
   `small_check` (a law held, a false one and its counterexample, a
@@ -1148,7 +1157,8 @@ type), the goal after `⊢`, and a toolbar.
   origin is ahead, a pull merging with a conflict, Keep mine, the merge
   commit with two parents pushed, a fast-forward, an abort; an empty
   remote: push, fetch, pull), `git_pick` (a change left out of a commit,
-  a message over several lines, read whole by real git, at 360 px),
+  a message over several lines, read whole by real git, at 360 px; All,
+  None, Tracked only beside a new file, Review selected),
   `program_files` (argument sets and data
   files in Settings at 360 px, a run reading `test/data`, writing a text
   and a binary file: links, download, Keep; the agent's `list_args` and
