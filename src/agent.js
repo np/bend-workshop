@@ -285,8 +285,12 @@
         res = await fetch(url + (anth ? "/v1/messages" : "/v1/chat/completions"), { method: "POST", signal,
           headers: Object.assign({ "content-type": "application/json" }, anth ? { "x-api-key": cfg.key, "anthropic-version": "2023-06-01",
             "anthropic-dangerous-direct-browser-access": "true" } : cfg.key ? { authorization: "Bearer " + cfg.key } : {}),
+          // an OpenAI-shaped server: room for a model that thinks first, and,
+          // on one's own server (vLLM, llama.cpp, SGLang: Qwen and the like),
+          // thinking turned off, which servers that do not know it ignore
           body: JSON.stringify(anth ? { model, max_tokens: 400, system, messages: [{ role: "user", content: user }] }
-            : { model, max_tokens: 400, messages: [{ role: "system", content: system }, { role: "user", content: user }] }) });
+            : Object.assign({ model, max_tokens: 2000, messages: [{ role: "system", content: system }, { role: "user", content: user }] },
+              cfg.provider === "custom" ? { chat_template_kwargs: { enable_thinking: false } } : {})) });
       } catch (e) {
         throw e && e.name === "AbortError" ? { code: "cancelled", message: "" } : { code: "network", message: t("ai_no_network") };
       }
@@ -294,8 +298,21 @@
         throw { code: "http", message: "HTTP " + res.status };
       }
       const data = await res.json();
-      const text = anth ? (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("")
-        : oa_content((((data.choices || [])[0] || {}).message || {}).content).text;
+      let text;
+      if (anth) {
+        text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      } else {
+        // a model that answers inside its reasoning (Qwen: all of it in
+        // reasoning_content, content empty): its last paragraph is the answer
+        const m = ((data.choices || [])[0] || {}).message || {};
+        const got = oa_content(m.content);
+        text = got.text;
+        if (text.trim() === "") {
+          const think = [m.reasoning_content, m.reasoning, got.think].filter((x) => typeof x === "string" && x.trim()).join("\n\n");
+          const paras = think.trim().split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+          text = paras.length ? paras[paras.length - 1] : "";
+        }
+      }
       log(model, t0, text);
       return text;
     };

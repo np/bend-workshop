@@ -821,7 +821,14 @@ type), the goal after `⊢`, and a toolbar.
   answer). The
   compactor is Claude's quick tier in the viewer; with an API, the
   profile's *model for the memory's summaries* (Haiku for Anthropic, else
-  the chat's model; picked from the server's list of models, or typed). Unlike UniiChat, a message's own line is not
+  the chat's model; picked from the server's list of models, or typed).
+  With an OpenAI-shaped server it gets 2000 tokens (room for a model that
+  thinks first), on a custom server thinking turned off
+  (`chat_template_kwargs: {enable_thinking: false}`, which servers that do
+  not know it ignore), and an answer given wholly in `reasoning_content`
+  (Qwen) is read from it: its last paragraph. The same holds for every use
+  of the memory's model (the memory's lines, the context's summary, a
+  reasoning's points). Unlike UniiChat, a message's own line is not
   summarized until a merge takes it in: no call is made while the view
   fits. `zoom(id, n)` opens a line into its two halves, `zoom(id, 1)` gives a
   message whole, and `search(text)` finds messages. The chat lives in

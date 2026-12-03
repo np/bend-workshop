@@ -11,7 +11,7 @@ from serve import serve
 serve("dist", 8123)
 MAIN = "import Base\n\n# BIGMARK " + "x" * 2400 + "\ndef main() -> Nat:\n  1n\n"
 MOCK = r"""
-window.__bodies = []; window.__sums = []; window.__n = 0; window.__holdAt = 1; window.__held = false;
+window.__bodies = []; window.__sums = []; window.__thinks = []; window.__n = 0; window.__holdAt = 1; window.__held = false;
 const real = window.fetch;
 const ok = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
 const call = (id, name, args) => ({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] });
@@ -22,13 +22,16 @@ window.fetch = async (url, opts) => {
   if (url.includes('/v1/models')) return ok({ data: [{ id: 'llama3' }] });
   const body = JSON.parse(opts.body);
   const first = JSON.stringify(body.messages[0] || '');
-  if (first.includes("You compact an agent's working context")) { window.__sums.push(body); return ok(say('SUMMARY-XYZ: read main.bend twice, it holds BIGMARK.')); }
+  // the memory's model as Qwen answers: all of it in reasoning_content
+  const qwen = (text) => ({ choices: [{ message: { role: 'assistant', content: '', reasoning_content: 'Let me think about what to keep.\n\nFirst, the reads.\n\n' + text } }] });
+  if (first.includes("You compact an agent's working context")) { window.__sums.push(body); return ok(qwen('SUMMARY-XYZ: read main.bend twice, it holds BIGMARK.')); }
+  if (first.includes("summarise an AI agent's reasoning")) { window.__thinks.push(body); return ok(qwen('- it reads the file\n- it is done')); }
   window.__bodies.push(body);
   const n = window.__n++;
   if (n === window.__holdAt) { window.__held = true; await new Promise((r) => { window.__release = r; }); }
   const plan = [call('c1', 'read_file', { path: 'main.bend' }), call('c2', 'read_file', { path: 'main.bend' }),
     call('c3', 'grep', { pattern: 'def main', path: 'main.bend' }), call('c4', 'read_file', { path: 'main.bend' }),
-    say('I stop here for now.'), say('Done.\nSTATUS: done')];
+    say('I stop here for now.'), { choices: [{ message: { role: 'assistant', content: 'Done.\nSTATUS: done', reasoning_content: 'The file is read; nothing is left.' } }] }];
   return ok(plan[Math.min(n, plan.length - 1)]);
 };
 """
@@ -78,6 +81,12 @@ with sync_playwright() as p:
     check("relaunched with the conversation kept", any(m.get("role") == "assistant" and "I stop here" in json.dumps(m) for m in last)
           and "this conversation kept" in json.dumps(last[-1]), [m.get("role") for m in last])
     check("the journal says the context was kept", "Context kept" in pane)
+    check("the summaries asked with thinking off", sums and sums[0].get("chat_template_kwargs") == {"enable_thinking": False} and sums[0]["max_tokens"] == 2000)
+    # a reply's reasoning in points: the memory's model answers in its reasoning
+    page.locator(".ag-think-tab", has_text="summary").first.click()
+    page.wait_for_selector(".ag-think-sum li", timeout=20000)
+    pts = page.locator(".ag-think-sum li").all_inner_texts()
+    check("reasoning points read from reasoning_content", pts == ["it reads the file", "it is done"], pts)
     lm = last[-1]["content"] if isinstance(last[-1]["content"], str) else json.dumps(last[-1]["content"])
     print("   resumed message:", len(lm), [l[:60] for l in lm.split("\n") if l.startswith("<")])
     for e in errs: print("!!", e[:300])
