@@ -475,7 +475,8 @@
   // The current branch fetched by its name: an empty remote, or one whose
   // HEAD names a branch not there (a bare repository made on master, then
   // pushed main), has no HEAD to follow. Answers false when origin has no
-  // such branch yet.
+  // such branch yet: origin's own list of branches says so, not the error
+  // alone (a "not found" can come from elsewhere, and then it is shown).
   async function git_fetch(pid, st) {
     const fs = await git_fs(pid);
     const { git, http } = await git_lib();
@@ -485,13 +486,36 @@
         tags: false, ...git_net(st.url) });
     } catch (e) {
       const missing = e && (e.code === "NotFoundError" || /Could not find/.test(e.message || ""));
-      if (missing) {
+      if (!missing) {
+        throw git_http_error(e);
+      }
+      // origin's HEAD names a branch it does not have: isomorphic-git stops
+      // after the download, on that HEAD (the case above, nothing to follow)
+      if (/Could not find HEAD\b/.test(e.message || "")) {
         return false;
       }
-      throw e;
+      let heads;
+      try {
+        const info = await git.getRemoteInfo({ http, url: st.url, ...git_net(st.url) });
+        heads = Object.keys((info.refs && info.refs.heads) || {});
+      } catch (e2) {
+        throw new Error(t("git_fetch_odd", st.branch, e.message, String((e2 && e2.message) || e2)));
+      }
+      if (!heads.includes(st.branch)) {
+        return false;
+      }
+      throw new Error(t("git_fetch_odd", st.branch, e.message, heads.join(", ")));
     }
     git_save(pid);
     return true;
+  }
+
+  // An HTTP error with the site's own words, when it gave some (GitHub and
+  // GitLab often explain a refusal in the body).
+  function git_http_error(e) {
+    const said = e && e.code === "HttpError" && e.data && typeof e.data.response === "string"
+      ? e.data.response.split("\n").map((l) => l.trim()).find((l) => l) : "";
+    return said ? new Error(e.message + ": " + said.slice(0, 200)) : e;
   }
 
   async function git_log(pid, depth) {
@@ -591,7 +615,10 @@
     // written in the files, to be resolved and committed
     const label = "origin/" + st.branch;
     try {
+      // allowUnrelatedHistories: a repository made on the host with a README
+      // and a project made here start apart; their first pull joins them
       await git.merge({ fs, dir, ours: st.branch, theirs: "refs/remotes/origin/" + st.branch, abortOnConflict: false, author: git_author(),
+        allowUnrelatedHistories: true,
         message: "Merge " + label + " into " + st.branch });
     } catch (e) {
       if (e && e.code === "MergeConflictError") {
@@ -649,7 +676,7 @@
       if (e && (e.code === "PushRejectedError" || /fast-forward|not a simple/i.test(e.message || ""))) {
         throw new Error(t("git_push_behind"));
       }
-      throw e;
+      throw git_http_error(e);
     }
     git_save(pid);
     if (r && r.ok === false) {

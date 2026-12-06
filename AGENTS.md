@@ -676,7 +676,13 @@ type), the goal after `⊢`, and a toolbar.
   or one whose HEAD names a branch it has not, as a bare repository made
   on `master` and pushed `main`, has no HEAD to follow), *Pull* (the
   changes committed first; up to date, a fast-forward, or a merge), *Push*
-  (the current branch; refused while origin is ahead: pull first).
+  (the current branch; refused while origin is ahead: pull first). A first
+  pull from a repository made on the host (a README) into a project made
+  here joins the two unrelated histories (`allowUnrelatedHistories`). A
+  fetch that finds nothing says "origin has no branch yet" only when
+  origin's own list of branches lacks it; otherwise the error says what
+  failed and what origin lists, and an HTTP error carries the host's first
+  line of explanation (`git_http_error`).
   A merge whose files conflict writes the `<<<<<<< ======= >>>>>>>` marks
   in them and leaves a merge under way (`.git/WORKSHOP_MERGE`, the commit
   merged in): the sheet lists the files in conflict, each with *Keep mine*,
@@ -1160,7 +1166,9 @@ type), the goal after `⊢`, and a toolbar.
   refusing pages, through a proxy), `git_merge` (a push refused while
   origin is ahead, a pull merging with a conflict, Keep mine, the merge
   commit with two parents pushed, a fast-forward, an abort; an empty
-  remote: push, fetch, pull), `git_pick` (a change left out of a commit,
+  remote: push, fetch, pull; a repository made on the host with a README
+  pulled into a project with its own history, then pushed; a missing
+  repository's 404 said), `git_pick` (a change left out of a commit,
   a message over several lines, read whole by real git, at 360 px; All,
   None, Tracked only beside a new file, Review selected),
   `program_files` (argument sets and data
